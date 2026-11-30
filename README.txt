@@ -1,2 +1,2 @@
-Gestione Listini iPhone - Revisione 7
+Gestione Listini iPhone - Revisione 11
 Vedere LEGGIMI.txt per modifiche e limitazioni.

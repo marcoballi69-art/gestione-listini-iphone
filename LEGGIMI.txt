@@ -1,19 +1,10 @@
-GESTIONE LISTINI IPHONE - REVISIONE 7
-
-Base: revisione 6 ricevuta dall'utente.
+REV11 - Gestione Listini iPhone
 
 Modifiche:
-- Email: maggiore spaziatura tra articoli.
-- Email: nome articolo, dettagli, metri, prezzo e note su righe separate; etichette METRI e NOTE in maiuscolo.
-- Email: note generali con etichetta NOTE GENERALI e riga separata.
-- Apertura email: usa mailto direttamente nella pagina, evitando finestra about:blank che rimane al rientro.
-- Cache service worker e versione script incrementate.
+- Campo Nome utente modificabile, memorizzato sul dispositivo e riportato nel PDF come Prepared by.
+- Lista archivio articoli con scorrimento verticale interno (circa 5-6 voci visibili).
+- Apertura selezione archiviata: ritorno alla scheda Lavoro reso indipendente dalla lingua dell'etichetta.
+- Email: separatori tra elementi della scheda articolo corretti in veri ritorni a capo.
+- PDF: numerazione Pagina X di Y e regole per evitare la divisione delle righe di tabella e degli elementi indicati.
 
-Già presenti e mantenuti dalla rev6:
-- Elimina foto biglietto da visita con conferma.
-- Inserimento articolo manuale sotto la lista articoli selezionati.
-
-LIMITI / DA VERIFICARE:
-- Il corpo mail tramite mailto è testo semplice: non può applicare vero grassetto. Le etichette sono evidenziate testualmente in maiuscolo e la spaziatura rende il testo più leggibile.
-- Condivisione PDF iOS ancora non risolta: l'handler attuale richiama print() sull'iframe. Serve confrontare con una versione precedente funzionante per ripristinare il metodo originale.
-- Nessun test funzionale eseguito su iPhone.
+La generazione e la condivisione PDF, la foto del biglietto da visita e lo scanner Bluetooth non sono state intenzionalmente riscritte. È comunque necessario collaudare la nuova versione su iPhone, in particolare PDF multipagina, email e ripristino di selezioni archiviate.

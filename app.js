@@ -288,6 +288,7 @@ function addArticle(a) {
 /* ARCHIVIO PERMANENTE DI ARTICOLI E VARIANTI */
 async function renderProductArchive() {
   const host=$("productArchiveList"); if(!host)return;
+  host.style.maxHeight="360px";host.style.overflowY="auto";host.style.overscrollBehavior="contain";
   const rows=(await all("productArchive")).sort((a,b)=>(a.baseName+" "+a.variant).localeCompare(b.baseName+" "+b.variant,"it",{numeric:true,sensitivity:"base"}));
   host.replaceChildren();
   if(!rows.length){host.textContent="Nessun articolo ancora archiviato.";return;}
@@ -357,6 +358,7 @@ function choicePayload() {
     date:$("choiceDate").value,
     number:$("choiceNumber").value.trim(),
     customer:$("customer").value.trim(),
+    userName:$("userName") ? $("userName").value.trim() : "",
     department:$("department").value,
     note:$("generalNote").value,
     conditions:$("commercialConditions").value,
@@ -456,7 +458,8 @@ async function renderSaved() {
     actions.className = "row saved-actions";
     const open = document.createElement("button");
     open.className = "secondary";
-    open.textContent = "Apri selezione";
+    open.textContent = t("Apri selezione");
+    open.classList.add("open-saved-choice");
     open.onclick = async () => {
       currentChoiceId = c.id;
       $("choiceDate").value = c.date || "";
@@ -934,11 +937,11 @@ function buildDocumentHtml() {
   <style>
   body{font-family:Arial,sans-serif;padding:24px;color:#222}h1{color:#174f86;font-size:22px;margin:0 0 18px}
   .meta{line-height:1.55}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border:1px solid #ccc;padding:9px;text-align:left;vertical-align:top}
-  th{background:#edf3f8}small{color:#555}.notes{white-space:pre-wrap}.item-note{font-size:1.08rem;font-weight:700;color:#8a3d00;margin-top:7px;white-space:pre-wrap}.meters-strong{font-weight:800;font-size:1.12rem;color:#174f86}
+  th{background:#edf3f8}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}td,th{break-inside:avoid;page-break-inside:avoid}h1,h3{break-after:avoid;page-break-after:avoid}small{color:#555}.notes{white-space:pre-wrap}.item-note{font-size:1.08rem;font-weight:700;color:#8a3d00;margin-top:7px;white-space:pre-wrap}.meters-strong{font-weight:800;font-size:1.12rem;color:#174f86}
   @media print{body{padding:0}.no-print{display:none!important}}
   </style></head><body>
   <h1>${escapeHtml(title)}</h1>
-  <div class="meta"><b>${t("Cliente:")}</b> ${escapeHtml(c.customer)}<br><b>${t("Data:")}</b> ${escapeHtml(c.date)}${c.department ? `<br><b>${t("Reparto:")}</b> ${escapeHtml(c.department)}` : ""}</div>
+  <div class="meta"><b>${t("Cliente:")}</b> ${escapeHtml(c.customer)}<br><b>${t("Data:")}</b> ${escapeHtml(c.date)}${c.department ? `<br><b>${t("Reparto:")}</b> ${escapeHtml(c.department)}` : ""}${c.userName ? `<br><b>${t("Prepared by:")}</b> ${escapeHtml(c.userName)}` : ""}</div>
   ${currentBusinessCardPhoto ? `<div class="business-card"><img src="${currentBusinessCardPhoto}" alt="Biglietto da visita" style="max-width:100%;max-height:230px;object-fit:contain"></div>` : ""}
   <table><thead><tr><th>${t("Articolo")}</th>${hasMeters ? `<th>Metri</th>` : ""}${c.includePrices ? `<th>${t("Prezzo")}</th>` : ""}</tr></thead><tbody>${rows}</tbody></table>
   ${c.note ? `<h3>${t("Note generali")}</h3><p class="notes">${escapeHtml(c.note)}</p>` : ""}
@@ -990,9 +993,11 @@ async function printDocument() {
         image:{type:"jpeg",quality:0.96},
         html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff",logging:false,windowWidth:794,scrollY:0},
         jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},
-        pagebreak:{mode:["css","legacy"]}
+        pagebreak:{mode:["css","legacy"],avoid:["tr",".business-card",".item-note"]}
       }).from(exportBody).toPdf();
       const pdf=await worker.get("pdf");
+      const pageCount=pdf.internal.getNumberOfPages();
+      for(let page=1;page<=pageCount;page++){pdf.setPage(page);pdf.setFontSize(8);pdf.setTextColor(110);pdf.text(`${t("Pagina") } ${page} ${t("di")} ${pageCount}`,pdf.internal.pageSize.getWidth()-8,pdf.internal.pageSize.getHeight()-4,{align:"right"});}
       const blob=pdf.output("blob");
       if(!blob || blob.size<1500 || blob.type!=="application/pdf") throw new Error("Il PDF generato è incompleto.");
       const c=choicePayload();
@@ -1022,7 +1027,7 @@ async function emailDocument() {
     }
     if (c.includePrices) bits.push(priceText(i));
     if (i.note && i.note.trim()) bits.push("NOTE: " + i.note.trim());
-    return bits.filter(Boolean).join("\\n");
+    return bits.filter(Boolean).join("\n");
   });
   const body = encodeURIComponent(
     t("Selezione N. ") + c.number +
@@ -1078,6 +1083,7 @@ async function unlockApp() {
   $("loginPassword").value="";await unlockInterface();
 }
 async function unlockInterface() {
+  const savedUserName=await getValue("meta","userName"); if($("userName")) $("userName").value=savedUserName&&savedUserName.value||"";
   $("authGate").classList.add("hidden");$("appShell").classList.remove("hidden");
   await restoreActiveListino();await refreshArticles();await refreshCustomers();await renderSaved();renderRecentScans();configureIdleLock();
 }
@@ -1313,6 +1319,11 @@ const EN = {
   " salvata. Inserisci il prossimo cliente.":" saved. Enter the next customer.",
   "SELEZIONE N.":"SELECTION NO.",
   "Cliente:":"Customer:",
+  "Nome utente":"User name",
+  "Nome della persona che prepara la selezione":"Name of the person preparing this selection",
+  "Prepared by:":"Prepared by:",
+  "Pagina":"Page",
+  "di":"of",
   "Data:":"Date:",
   "Reparto:":"Department:",
   "Articolo":"Item",
@@ -1391,6 +1402,7 @@ async function saveLanguage() {
 
 
 /* EVENTI E AVVIO */
+if($("userName")){ $("userName").addEventListener("change",async()=>{await put("meta",{key:"userName",value:$("userName").value.trim()});}); }
 $("createPassword").onclick=createPassword;$("unlockApp").onclick=unlockApp;
 $("addDepartment").onclick=saveCustomerDepartment;
 $("customer").onchange=async()=>{await refreshDepartments();await renderCustomerMatches();await loadCustomerBusinessCard();if($("customer").value.trim())message("customerMessage","Controlla i clienti già presenti nell'elenco, se compaiono.");};

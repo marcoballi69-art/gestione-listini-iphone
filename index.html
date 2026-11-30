@@ -139,6 +139,7 @@ input,select,textarea{min-height:50px;font-size:1rem}
 }
 @media(min-width:601px){.phone-nav{position:sticky;top:8px}}
 
+#productArchiveList{max-height:360px;overflow-y:auto;overscroll-behavior:contain;border:1px solid #dce5ef;border-radius:12px;padding:8px}#productArchiveList .article{margin:0;padding:10px 4px;border-bottom:1px solid #e6edf4}#productArchiveList .article:last-child{border-bottom:0}
 </style>
 </head>
 <body>
@@ -170,7 +171,7 @@ input,select,textarea{min-height:50px;font-size:1rem}
 </nav>
 
 <section class="panel" data-screen="work" id="customerPanel">
-  <h2>Cliente</h2><label for="customer">Cliente</label><input id="customer" type="text" placeholder="Seleziona o inserisci il cliente"><div id="customerMatches" class="customer-matches hidden" aria-live="polite"></div>
+  <h2>Cliente</h2><label for="userName">Nome utente</label><input id="userName" type="text" autocomplete="name" placeholder="Nome della persona che prepara la selezione"><label for="customer">Cliente</label><input id="customer" type="text" placeholder="Seleziona o inserisci il cliente"><div id="customerMatches" class="customer-matches hidden" aria-live="polite"></div>
   <label for="businessCardPhoto">Foto biglietto da visita (facoltativa)</label><input id="businessCardPhoto" type="file" accept="image/*" capture="environment"><div id="businessCardStatus" class="muted">Nessuna foto del biglietto salvata.</div><button id="deleteBusinessCardPhoto" class="secondary hidden" type="button">Elimina foto</button>
   <div class="row"><div><label for="department">Reparto (facoltativo)</label><select id="department"><option value="">Nessun reparto / seleziona</option></select></div>
     <div><label for="newDepartment">Nuovo reparto</label><input id="newDepartment" type="text" placeholder="Nome reparto"></div></div>
@@ -289,7 +290,7 @@ input,select,textarea{min-height:50px;font-size:1rem}
   // Quando si riapre una selezione dall'archivio, torna automaticamente al lavoro.
   document.addEventListener('click',event=>{
     const button=event.target.closest('#savedChoices button');
-    if(button && button.textContent.trim()==='Apri selezione') setTimeout(()=>showScreen('work'),80);
+    if(button && button.classList.contains('open-saved-choice')) setTimeout(()=>showScreen('work'),80);
   });
   showScreen('work',false);
 })();
