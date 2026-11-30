@@ -1,10 +1,13 @@
-REV11 - Gestione Listini iPhone
+REV12 - Gestione Listini iPhone
 
-Modifiche:
-- Campo Nome utente modificabile, memorizzato sul dispositivo e riportato nel PDF come Prepared by.
-- Lista archivio articoli con scorrimento verticale interno (circa 5-6 voci visibili).
-- Apertura selezione archiviata: ritorno alla scheda Lavoro reso indipendente dalla lingua dell'etichetta.
-- Email: separatori tra elementi della scheda articolo corretti in veri ritorni a capo.
-- PDF: numerazione Pagina X di Y e regole per evitare la divisione delle righe di tabella e degli elementi indicati.
+Correzioni incluse:
+- MAIL: aggiunto Prepared by con il nome utente memorizzato.
+- MAIL: metraggio sulla stessa riga dell'articolo, senza etichetta METRI; note restano sulla riga successiva.
+- PDF: colonne a larghezza fissa; testo lungo nel campo metri va a capo senza allargare la colonna; colonna prezzo mantenuta visibile.
+- Archivio selezioni: APRI SELEZIONE passa esplicitamente alla scheda LAVORO.
+- Archivio articoli: lista a scorrimento interno (5-6 elementi circa nella schermata iniziale, in base all'altezza del dispositivo).
+- RESTORE BACKUP: mostra una conferma che spiega che i dati del backup vengono aggiunti e non cancellano quelli presenti.
+- Aggiornata la cache per forzare il caricamento della nuova revisione.
 
-La generazione e la condivisione PDF, la foto del biglietto da visita e lo scanner Bluetooth non sono state intenzionalmente riscritte. È comunque necessario collaudare la nuova versione su iPhone, in particolare PDF multipagina, email e ripristino di selezioni archiviate.
+Restano invariati i file dello scanner Bluetooth e la logica di generazione/condivisione PDF, salvo la struttura delle colonne nel documento.
+La revisione richiede collaudo reale su iPhone.

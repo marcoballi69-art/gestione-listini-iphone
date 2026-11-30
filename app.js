@@ -476,6 +476,7 @@ async function renderSaved() {
       currentItems = c.items || [];
       recentScans = [];
       renderChoice();
+      const workTab=document.querySelector('.nav-tab[data-tab="work"]');if(workTab)workTab.click();
       window.scrollTo({top:0,behavior:"smooth"});
     };
     const del = document.createElement("button");
@@ -930,20 +931,20 @@ function buildDocumentHtml() {
   sortedItems.forEach(item => {
     const details = c.includeDetails ? itemOriginalDetails(item) : "";
     const metersCell = hasMeters ? `<td class="meters-strong">${escapeHtml(optionalMeters(item))}</td>` : "";
-    rows += `<tr><td><strong>${escapeHtml(item.name)}</strong>${details ? `<br><small>${escapeHtml(details)}</small>` : ""}${item.note ? `<div class="item-note"><b>${t("Nota:")}</b> ${escapeHtml(item.note)}</div>` : ""}</td>${metersCell}${c.includePrices ? `<td>${escapeHtml(priceText(item))}</td>` : ""}</tr>`;
+    rows += `<tr><td><strong>${escapeHtml(item.name)}</strong>${details ? `<br><small>${escapeHtml(details)}</small>` : ""}${item.note ? `<div class="item-note"><b>${t("Nota:")}</b> ${escapeHtml(item.note)}</div>` : ""}</td>${metersCell}${c.includePrices ? `<td class="price-cell">${escapeHtml(priceText(item))}</td>` : ""}</tr>`;
   });
   const title = t("SELEZIONE N.") + " " + (c.number || "—");
   return `<!doctype html><html lang="${currentLanguage}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
   <style>
   body{font-family:Arial,sans-serif;padding:24px;color:#222}h1{color:#174f86;font-size:22px;margin:0 0 18px}
   .meta{line-height:1.55}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border:1px solid #ccc;padding:9px;text-align:left;vertical-align:top}
-  th{background:#edf3f8}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}td,th{break-inside:avoid;page-break-inside:avoid}h1,h3{break-after:avoid;page-break-after:avoid}small{color:#555}.notes{white-space:pre-wrap}.item-note{font-size:1.08rem;font-weight:700;color:#8a3d00;margin-top:7px;white-space:pre-wrap}.meters-strong{font-weight:800;font-size:1.12rem;color:#174f86}
+  table{table-layout:fixed;width:100%;max-width:100%}th,td{overflow-wrap:anywhere;word-break:break-word}th:first-child,td:first-child{width:52%}th.meters-col,td.meters-strong{width:25%}th.price-col,td.price-cell{width:23%}td.price-cell{white-space:nowrap;word-break:normal;overflow-wrap:normal;font-weight:700}td.meters-strong{font-weight:800;font-size:1.02rem;color:#174f86;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}th{background:#edf3f8}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}td,th{break-inside:avoid;page-break-inside:avoid}h1,h3{break-after:avoid;page-break-after:avoid}small{color:#555}.notes{white-space:pre-wrap}.item-note{font-size:1.08rem;font-weight:700;color:#8a3d00;margin-top:7px;white-space:pre-wrap}
   @media print{body{padding:0}.no-print{display:none!important}}
   </style></head><body>
   <h1>${escapeHtml(title)}</h1>
   <div class="meta"><b>${t("Cliente:")}</b> ${escapeHtml(c.customer)}<br><b>${t("Data:")}</b> ${escapeHtml(c.date)}${c.department ? `<br><b>${t("Reparto:")}</b> ${escapeHtml(c.department)}` : ""}${c.userName ? `<br><b>${t("Prepared by:")}</b> ${escapeHtml(c.userName)}` : ""}</div>
   ${currentBusinessCardPhoto ? `<div class="business-card"><img src="${currentBusinessCardPhoto}" alt="Biglietto da visita" style="max-width:100%;max-height:230px;object-fit:contain"></div>` : ""}
-  <table><thead><tr><th>${t("Articolo")}</th>${hasMeters ? `<th>Metri</th>` : ""}${c.includePrices ? `<th>${t("Prezzo")}</th>` : ""}</tr></thead><tbody>${rows}</tbody></table>
+  <table><colgroup><col style="width:${hasMeters && c.includePrices ? "52%" : hasMeters || c.includePrices ? "70%" : "100%"}">${hasMeters ? '<col style="width:25%">' : ""}${c.includePrices ? `<col style="width:${hasMeters ? "23%" : "30%"}">` : ""}</colgroup><thead><tr><th>${t("Articolo")}</th>${hasMeters ? `<th class="meters-col">${t("Metri")}</th>` : ""}${c.includePrices ? `<th class="price-col">${t("Prezzo")}</th>` : ""}</tr></thead><tbody>${rows}</tbody></table>
   ${c.note ? `<h3>${t("Note generali")}</h3><p class="notes">${escapeHtml(c.note)}</p>` : ""}
   </body></html>`;
 }
@@ -1020,7 +1021,8 @@ async function emailDocument() {
   const subject = encodeURIComponent(t("Selezione N. ") + c.number + " - " + c.customer);
   const lines = [...c.items].sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"it",{sensitivity:"base",numeric:true})).map(i => {
     const meters = optionalMeters(i);
-    const bits = [String(i.name || "").trim() + (meters ? "   METRI: " + meters : "")];
+    const itemLine = String(i.name || "").trim() + (meters ? "          " + meters : "");
+    const bits = [itemLine];
     if (c.includeDetails) {
       const details = itemOriginalDetails(i);
       if (details) bits.push(details.trim());
@@ -1033,7 +1035,7 @@ async function emailDocument() {
     t("Selezione N. ") + c.number +
     "\n" + t("Cliente:") + " " + c.customer +
     (c.department ? "\n" + t("Reparto:") + " " + c.department : "") +
-    "\n" + t("Data:") + " " + c.date + "\n\n" + t("Articoli:") + "\n\n" + lines.join("\n\n") +
+    "\n" + t("Data:") + " " + c.date + (c.userName ? "\n" + t("Prepared by:") + " " + c.userName : "") + "\n\n" + t("Articoli:") + "\n\n" + lines.join("\n\n") +
     (c.note ? "\n\nNOTE GENERALI:\n" + c.note.trim() : "")
   );
   const mailto="mailto:?subject=" + subject + "&body=" + body;
@@ -1050,7 +1052,7 @@ async function exportData() {
 }
 async function restoreData() {
   const file=$("restoreFile").files[0];if(!file){alert("Seleziona un file JSON.");return;}
-  try{const p=JSON.parse(await file.text());if(Array.isArray(p.articles))await mergeArticles(p.articles);
+  try{const p=JSON.parse(await file.text());if(!confirm("Il ripristino aggiunge i dati del backup a quelli già presenti, senza cancellarli. Vuoi continuare?"))return;if(Array.isArray(p.articles))await mergeArticles(p.articles);
     if(Array.isArray(p.priceLists)){for(const list of p.priceLists)if(list&&Array.isArray(list.rows))await put("priceLists",{...list,id:list.id||crypto.randomUUID()});}
     else if(Array.isArray(p.articles)&&p.articles.length){await put("priceLists",{id:crypto.randomUUID(),name:"Listino importato dal backup",type:"Backup",rows:p.articles,importedAt:new Date().toISOString()});}
     await put("meta",{key:"priceListsInitialized",value:true});
@@ -1320,6 +1322,14 @@ const EN = {
   "SELEZIONE N.":"SELECTION NO.",
   "Cliente:":"Customer:",
   "Nome utente":"User name",
+  "Foto biglietto da visita":"Business card photo",
+  "FOTO BIGLIETTO DA VISITA":"BUSINESS CARD PHOTO",
+  "Cerca ed aggiungi articoli":"Search and add items",
+  "CERCA ED AGGIUNGI ARTICOLI":"SEARCH AND ADD ITEMS",
+  "Metri":"Length",
+  "Nessun articolo ancora archiviato.":"No items have been archived yet.",
+  "Elimina":"Delete",
+  "Codice":"Code",
   "Nome della persona che prepara la selezione":"Name of the person preparing this selection",
   "Prepared by:":"Prepared by:",
   "Pagina":"Page",
