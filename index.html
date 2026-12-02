@@ -140,6 +140,8 @@ input,select,textarea{min-height:50px;font-size:1rem}
 @media(min-width:601px){.phone-nav{position:sticky;top:8px}}
 
 #productArchiveList{max-height:360px;overflow-y:auto;overscroll-behavior:contain;border:1px solid #dce5ef;border-radius:12px;padding:8px}#productArchiveList .article{margin:0;padding:10px 4px;border-bottom:1px solid #e6edf4}#productArchiveList .article:last-child{border-bottom:0}
+
+.selected-search{margin:8px 0 12px}.compact-choice-meta{gap:8px}.compact-choice-meta>div{min-width:0;flex:1}.selected-search input{width:100%}
 </style>
 </head>
 <body>
@@ -183,7 +185,7 @@ input,select,textarea{min-height:50px;font-size:1rem}
   <input id="bluetoothScannerInput" class="hidden" type="text" inputmode="none" autocomplete="off" autocapitalize="off" placeholder="In attesa del codice dello scanner Bluetooth">
   <p class="muted">Inquadra il codice a barre intero, in orizzontale e ben illuminato. Premi di nuovo il pulsante per chiudere lo scanner.</p>
   <div id="reader" class="hidden"></div><div id="scanMessage" class="status">Scanner non avviato.</div>
-  <h3>Articoli selezionati</h3><div id="choiceItems" class="muted">Nessun articolo selezionato.</div>
+  <div class="selected-search"><label for="selectedItemsSearch">Cerca tra gli articoli selezionati</label><input id="selectedItemsSearch" type="search" placeholder="Nome o codice articolo già selezionato"></div><h3>Articoli selezionati</h3><div id="choiceItems" class="muted">Nessun articolo selezionato.</div>
   <button id="showManual" class="secondary">Inserisci articolo non presente nel listino</button>
   <div id="manualAdd" class="hidden"><h3>Inserimento articolo manuale</h3><p class="muted">L'articolo sarà inserito solo in questa scelta e non nel listino.</p>
     <label for="manualName">Nome articolo</label><input id="manualName" type="text"><label for="manualPrice">Prezzo</label><input id="manualPrice" type="number" min="0" step="0.01">
@@ -193,7 +195,7 @@ input,select,textarea{min-height:50px;font-size:1rem}
   <div id="results"></div>
 </section>
 <section class="panel" data-screen="work" id="itemsPanel">
-  <h2>La tua selezione</h2><div class="row"><div><label for="choiceDate">Data</label><input id="choiceDate" type="date"></div>
+  <h2>La tua selezione</h2><div class="row compact-choice-meta"><div><label for="choiceDate">Data</label><input id="choiceDate" type="date"></div>
   <div><label for="choiceNumber">Numero selezione (assegnato automaticamente)</label><input id="choiceNumber" type="text" placeholder="Automatico" readonly></div></div>
   <div class="divider"></div>
   <label for="generalNote">Note generali della scelta</label><textarea id="generalNote" placeholder="Note aggiuntive..."></textarea>
@@ -202,7 +204,6 @@ input,select,textarea{min-height:50px;font-size:1rem}
   <h2>Salva e crea documento</h2><label for="documentType">Tipo documento</label><select id="documentType"><option value="summary">Riepilogo semplice</option><option value="offer">Offerta commerciale</option></select>
   <label class="checkline"><input id="includePrices" type="checkbox"> Includi i prezzi nel documento e nell'email</label>
   <label class="checkline"><input id="includeDetails" type="checkbox"> Includi i dettagli originali degli articoli disponibili</label>
-  <label for="commercialConditions">Condizioni commerciali</label><textarea id="commercialConditions" placeholder="Tempi, validità offerta, pagamento, consegna..."></textarea>
   <div class="row"><button id="saveChoice" class="success">Salva scelta</button><button id="newChoice" class="secondary">Nuova scelta</button></div>
   <div class="row"><button id="printDocument">Genera PDF / Stampa</button><button id="emailDocument" class="secondary">Prepara email</button></div><div id="documentMessage" class="status"></div>
 </section>
@@ -230,7 +231,7 @@ input,select,textarea{min-height:50px;font-size:1rem}
 </section>
 <section class="panel" data-screen="more" id="backupPanel">
   <h2>Backup e ripristino</h2><p class="muted">Esporta una copia dei dati o ripristina un backup precedente. Questa sezione è separata dalla gestione della password.</p>
-  <div class="row"><button id="exportData" class="secondary">Esporta backup JSON</button><div><label for="restoreFile">File di backup</label><input id="restoreFile" type="file" accept=".json,application/json"><div id="restoreFileName" class="muted">Nessun backup selezionato.</div><button id="restoreData" class="secondary">Ripristina backup</button><button id="clearRestoreFile" class="danger">Rimuovi backup selezionato</button></div></div><div id="backupMessage" class="status"></div>
+  <div class="row"><button id="exportData" class="secondary">Esporta backup JSON</button><div><label for="restoreFile">File di backup</label><input id="restoreFile" type="file" accept=".json,application/json"><div id="restoreFileName" class="muted">Nessun backup selezionato.</div><button id="restoreData" class="secondary">Ripristina backup</button><button id="clearRestoreFile" class="danger">Rimuovi backup selezionato</button></div></div><label for="restoreMode">Modalità di ripristino</label><select id="restoreMode"><option value="full">Ripristino completo: sostituisce i dati attuali</option><option value="merge">Ripristino integrativo: aggiunge senza cancellare</option></select><p class="muted">Il ripristino completo sostituisce i dati dell’app su questo dispositivo. Esporta prima un backup attuale, se vuoi conservarli.</p><div id="backupMessage" class="status"></div>
 </section>
 <section class="panel" data-screen="more" id="listinoPanel">
   <h2>Listini e importazione articoli</h2><p class="muted">Puoi caricare più listini PDF, Excel o CSV contemporaneamente. Ogni listino è gestibile e cancellabile singolarmente; l’archivio permanente degli articoli resta separato.</p>

@@ -326,7 +326,8 @@ function renderChoice() {
   });
   const host = $("choiceItems"); host.replaceChildren();
   if (!currentItems.length) { host.textContent = t("Nessun articolo selezionato."); renderRecentScans(); applyLanguage(); return; }
-  [...currentItems].reverse().forEach((item) => {
+  const selectedQuery = norm($("selectedItemsSearch") ? $("selectedItemsSearch").value : "");
+  [...currentItems].reverse().filter(item => !selectedQuery || norm(item.name).includes(selectedQuery) || norm(item.code).includes(selectedQuery)).forEach((item) => {
     const div = document.createElement("div"); div.className = "item";
     const name = document.createElement("strong"); name.textContent = item.name;
     const details = document.createElement("div"); details.className = "muted";
@@ -361,7 +362,6 @@ function choicePayload() {
     userName:$("userName") ? $("userName").value.trim() : "",
     department:$("department").value,
     note:$("generalNote").value,
-    conditions:$("commercialConditions").value,
     documentType:$("documentType").value,
     includeDetails:$("includeDetails").checked,
     includePrices:$("includePrices").checked,
@@ -377,6 +377,7 @@ function newChoice() {
   currentItems = [];
   recentScans = [];
   $("choiceDate").value = new Date().toISOString().slice(0,10);
+  if($("selectedItemsSearch")) $("selectedItemsSearch").value = "";
   $("choiceNumber").value = "";
   $("customer").value = "";
   currentBusinessCardPhoto = "";
@@ -386,7 +387,6 @@ function newChoice() {
   $("newDepartment").value = "";
   $("search").value = "";
   $("generalNote").value = "";
-  $("commercialConditions").value = "";
   $("documentType").value = "summary";
   $("includeDetails").checked = false;
   $("includePrices").checked = false;
@@ -469,7 +469,6 @@ async function renderSaved() {
       await refreshDepartments();
       $("department").value = c.department || "";
       $("generalNote").value = c.note || "";
-      $("commercialConditions").value = c.conditions || "";
       $("documentType").value = c.documentType || "summary";
       $("includeDetails").checked = c.includeDetails === true;
       $("includePrices").checked = c.includePrices === true;
@@ -1044,24 +1043,63 @@ async function emailDocument() {
 }
 
 async function exportData() {
-  const metaRows = await all("meta");
-  const selectionSequences = metaRows.filter(x => String(x.key || "").startsWith("selectionSequence-"));
-  const payload={exportedAt:new Date().toISOString(),articles:await all("articles"),priceLists:await all("priceLists"),productArchive:await all("productArchive"),choices:await all("choices"),customers:await customersData(),selectionSequences};
-  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=url;a.download="backup-gestione-listini.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);message("backupMessage","Backup esportato.");
+  const payload = {
+    format: "gestione-listini-backup",
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    articles: await all("articles"),
+    priceLists: await all("priceLists"),
+    productArchive: await all("productArchive"),
+    choices: await all("choices"),
+    meta: await all("meta"),
+    customers: await customersData()
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url; a.download = "backup-gestione-listini-" + new Date().toISOString().slice(0,10) + ".json";
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 1500);
+  message("backupMessage", "Backup completo esportato. Conserva il file in iCloud Drive o su PC.");
 }
 async function restoreData() {
-  const file=$("restoreFile").files[0];if(!file){alert("Seleziona un file JSON.");return;}
-  try{const p=JSON.parse(await file.text());if(!confirm("Il ripristino aggiunge i dati del backup a quelli già presenti, senza cancellarli. Vuoi continuare?"))return;if(Array.isArray(p.articles))await mergeArticles(p.articles);
-    if(Array.isArray(p.priceLists)){for(const list of p.priceLists)if(list&&Array.isArray(list.rows))await put("priceLists",{...list,id:list.id||crypto.randomUUID()});}
-    else if(Array.isArray(p.articles)&&p.articles.length){await put("priceLists",{id:crypto.randomUUID(),name:"Listino importato dal backup",type:"Backup",rows:p.articles,importedAt:new Date().toISOString()});}
-    await put("meta",{key:"priceListsInitialized",value:true});
-    if(Array.isArray(p.productArchive))for(const entry of p.productArchive)if(entry.code&&entry.baseName&&entry.variant)await put("productArchive",entry);
-    if(Array.isArray(p.choices))for(const c of p.choices)await put("choices",c);
-    if(Array.isArray(p.customers))await saveCustomers(p.customers);
-    if(Array.isArray(p.selectionSequences))for(const sequence of p.selectionSequences)if(sequence&&String(sequence.key||"").startsWith("selectionSequence-"))await put("meta",sequence);
-    await refreshCustomers();await renderSaved();await renderProductArchive();await refreshArticles();await refreshListinoInfo();message("backupMessage","Backup ripristinato. I dati già presenti sono stati conservati.");}
-  catch(e){message("backupMessage","Backup non valido: "+e.message);}
+  const file = $("restoreFile").files[0];
+  if (!file) { alert("Seleziona un file JSON."); return; }
+  try {
+    const p = JSON.parse(await file.text());
+    if (!p || typeof p !== "object" || !Array.isArray(p.articles) || !Array.isArray(p.choices)) throw new Error("Il file non contiene un backup Gestione Listini valido.");
+    const mode = $("restoreMode") ? $("restoreMode").value : "merge";
+    if (mode === "full") {
+      if (!confirm("RIPRISTINO COMPLETO: tutti i dati attuali di questa app verranno sostituiti con quelli del backup, inclusi listini, archivio, selezioni e impostazioni. Hai già esportato un backup attuale? Vuoi continuare?")) return;
+      const stores = ["articles", "choices", "meta", "productArchive", "priceLists"];
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(stores,"readwrite");
+        for (const name of stores) tx.objectStore(name).clear();
+        const putRows=(name,rows)=>{ if(Array.isArray(rows)) for(const row of rows) tx.objectStore(name).put(row); };
+        putRows("articles",p.articles); putRows("choices",p.choices); putRows("productArchive",p.productArchive); putRows("priceLists",p.priceLists); putRows("meta",p.meta);
+        if (Array.isArray(p.selectionSequences)) for(const row of p.selectionSequences) if(row&&String(row.key||"").startsWith("selectionSequence-")) tx.objectStore("meta").put(row);
+        if (Array.isArray(p.customers)) tx.objectStore("meta").put({key:"customers",value:p.customers});
+        tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error || new Error("Ripristino annullato"));
+      });
+    } else {
+      // Integrativo: non sovrascrive elementi già presenti con la stessa chiave.
+      const mergeByKey=async(name,rows,key)=>{if(!Array.isArray(rows))return;for(const row of rows){if(!row||row[key]==null)continue;const existing=await getValue(name,row[key]);if(!existing)await put(name,row);}};
+      await mergeByKey("articles",p.articles,"code");
+      await mergeByKey("priceLists",p.priceLists,"id");
+      await mergeByKey("productArchive",p.productArchive,"code");
+      await mergeByKey("choices",p.choices,"id");
+      if(Array.isArray(p.meta)) for(const row of p.meta) if(row&&row.key!=null && !(await getValue("meta",row.key))) await put("meta",row);
+      if(Array.isArray(p.selectionSequences)) for(const row of p.selectionSequences) if(row&&String(row.key||"").startsWith("selectionSequence-") && !(await getValue("meta",row.key))) await put("meta",row);
+      if(Array.isArray(p.customers)) {
+        const current=await customersData();
+        for(const incoming of p.customers){ if(!incoming||!incoming.name)continue; const found=current.find(c=>norm(c.name)===norm(incoming.name));
+          if(!found) current.push(incoming); else {found.departments=[...new Set([...(found.departments||[]),...(incoming.departments||[])])]; if(!found.businessCardPhoto&&incoming.businessCardPhoto)found.businessCardPhoto=incoming.businessCardPhoto;}}
+        await saveCustomers(current);
+      }
+    }
+    await refreshCustomers(); await renderSaved(); await renderProductArchive(); await refreshArticles(); await refreshListinoInfo();
+    const restoredUser=await getValue("meta","userName"); if(restoredUser&&$("userName"))$("userName").value=restoredUser.value||"";
+    const restoredLang=await getValue("meta","language"); if(restoredLang){currentLanguage=restoredLang.value;$("language").value=currentLanguage;applyLanguage();}
+    message("backupMessage", mode === "full" ? "Ripristino completo terminato. I dati precedenti sono stati sostituiti." : "Ripristino integrativo terminato. I dati esistenti sono stati mantenuti.");
+  } catch(e) { message("backupMessage", "Backup non valido o ripristino non riuscito: " + e.message); }
 }
 
 /* PASSWORD */
@@ -1121,6 +1159,8 @@ async function loadSettings() {
 }
 
 const EN = {
+  "Cerca tra gli articoli selezionati":"Search selected items",
+  "Nome o codice articolo già selezionato":"Search selected items by name or code",
   "Gestione Listini 2.0":"Price List Manager 2.0",
   "Archivio e gestione offerte":"Selections and document manager",
   "Lingua":"Language",
@@ -1492,6 +1532,7 @@ $("previewPrint").onclick=async()=>{
     message("documentMessage","Condivisione non riuscita. Riprova oppure usa Stampa / Salva PDF.");
   }
 };
+if($("selectedItemsSearch")) $("selectedItemsSearch").addEventListener("input",()=>renderChoice());
 $("exportData").onclick=exportData;$("restoreData").onclick=restoreData;
 $("clearRestoreFile").onclick=()=>{if(!$("restoreFile").files.length)return;if(confirm("Rimuovere il backup selezionato dal modulo? Il file originale sul dispositivo non verrà cancellato.")){$("restoreFile").value="";$("restoreFileName").textContent="Nessun backup selezionato.";}}; 
 $("restoreFile").onchange=()=>{$("restoreFileName").textContent=$("restoreFile").files[0]?"Backup selezionato: "+$("restoreFile").files[0].name:"Nessun backup selezionato.";};
