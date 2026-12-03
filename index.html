@@ -216,7 +216,20 @@ input,select,textarea{min-height:50px;font-size:1rem}
   <h2>Archivio articoli permanente</h2>
   <button id="showProductArchive" class="success">LISTA ARCHIVIO ARTICOLI</button>
   <div id="productArchiveWorkspace" class="hidden">
-    <p class="muted">Aggiungi progressivamente codici, serie e disegni. L’archivio resta conservato anche quando carichi un nuovo listino. Il prezzo viene preso dal listino attuale usando il nome dell’articolo principale.</p>
+    <p class="muted">Importa codici, articoli base, serie e disegni da PDF o Excel. L’importazione è integrativa: aggiunge i nuovi codici e aggiorna quelli già presenti, senza cancellare gli altri. I prezzi non vengono importati: le varianti ereditano il prezzo dell’articolo base dal listino corrente.</p>
+    <h3>Importazione da file</h3>
+    <label for="archiveImportFile">File PDF, Excel o CSV</label>
+    <input id="archiveImportFile" type="file" accept=".pdf,.xlsx,.xls,.csv,application/pdf">
+    <div class="row"><button id="prepareArchiveImport" class="success">Leggi file e prepara associazioni</button></div>
+    <div id="archiveImportMessage" class="status"></div>
+    <div id="archiveImportPreview" class="hidden">
+      <p class="muted">Controlla e, se necessario, correggi articolo base e serie/disegno prima di salvare. I codici già presenti verranno aggiornati.</p>
+      <div id="archiveImportSummary" class="status"></div>
+      <div id="archiveImportRows" style="max-height:420px;overflow:auto"></div>
+      <button id="confirmArchiveImport" class="success">Conferma importazione nell’archivio</button>
+      <button id="cancelArchiveImport" class="secondary">Annulla importazione</button>
+    </div>
+    <h3>Inserimento manuale</h3>
     <label for="archiveBaseName">Articolo principale (come nel listino)</label>
     <input id="archiveBaseName" type="text" placeholder="Es. SPRINT">
     <label for="archiveVariant">Serie o disegno</label>

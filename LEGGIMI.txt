@@ -1,11 +1,11 @@
-REV13 - Gestione Listini iPhone
+REV14 - Gestione Listini iPhone
 
 Modifiche incluse:
-- LAVORO: ricerca separata tra gli articoli già selezionati per nome o codice; il filtro non modifica la ricerca del listino.
-- LAVORO: data e numero selezione restano affiancati in una riga compatta.
-- Rimossa la casella CONDIZIONI COMMERCIALI; restano le NOTE GENERALI della selezione.
-- BACKUP: esportazione JSON completa di articoli, listini, archivio permanente, selezioni, clienti, foto biglietti e metadati/impostazioni.
-- RESTORE: scelta tra ripristino completo (sostituisce i dati locali) e integrativo (aggiunge solo record mancanti senza sovrascrivere quelli già presenti).
+- Archivio articoli permanente: importazione integrativa da PDF, Excel e CSV.
+- Il programma riconosce codici, articoli base e varianti/disegni indicati da S., SERIE o Dis.
+- Prima del salvataggio mostra le associazioni e permette di correggere articolo base e serie/disegno.
+- L’importazione aggiunge i nuovi codici e aggiorna quelli già presenti, senza cancellare gli altri record.
+- Nell’archivio non vengono importati prezzi. Le varianti continuano a recuperare il prezzo dell’articolo base dal listino corrente; se il prezzo non è presente, resta PREZZO ASSENTE.
+- Inserimento manuale e funzioni già presenti mantenuti.
 
-Prima di un ripristino completo esportare un backup attuale. Il backup va conservato esternamente, ad esempio in iCloud Drive o su PC.
-La revisione richiede collaudo reale su iPhone.
+La revisione richiede collaudo reale su iPhone. In particolare verificare l’importazione del PDF di prova e controllare le associazioni prima di confermare.

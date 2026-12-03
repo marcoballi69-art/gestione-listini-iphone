@@ -5,6 +5,7 @@ const DB_VERSION = 3;
 let db, articles = [], currentItems = [], currentChoiceId = null;
 let scanner = null, lastScan = "", pdfPreviewRows = [], activeListino = null, idleTimer = null, lastUnknownCode = "", preparedPdfFile = null;
 let currentLanguage = "it";
+let pendingArchiveImport = [];
 let currentBusinessCardPhoto = "";
 let bluetoothScannerEnabled = false;
 let recentScans = [], scanBusy = false, lastScanAt = 0, audioContext = null;
@@ -294,7 +295,7 @@ async function renderProductArchive() {
   if(!rows.length){host.textContent="Nessun articolo ancora archiviato.";return;}
   rows.forEach(entry=>{
     const row=document.createElement("div");row.className="article";
-    const title=document.createElement("strong");title.textContent=entry.baseName+" — "+normalizeVariantLabel(entry.variant);
+    const title=document.createElement("strong");title.textContent=entry.baseName+(entry.variant?" — "+normalizeVariantLabel(entry.variant):"");
     const info=document.createElement("div");info.className="price";info.textContent="Codice "+entry.code;
     const del=document.createElement("button");del.className="danger";del.textContent="Elimina";
     del.onclick=async()=>{if(confirm("Eliminare questa variante dall’archivio permanente?")){await removeRecord("productArchive",entry.code);await renderProductArchive();await renderResults();}};
@@ -312,6 +313,123 @@ async function addProductArchiveEntry() {
   message("productArchiveMessage","Variante salvata nell’archivio permanente.");
   await renderProductArchive();await renderResults();
 }
+
+
+/* IMPORTAZIONE INTEGRATIVA NELL'ARCHIVIO PERMANENTE */
+function archiveDescriptor(code, rawName, sourceDetails="") {
+  let name=String(rawName||"").replace(/\s+/g," ").trim();
+  // Elimina dalla denominazione le caratteristiche tecniche successive alla composizione.
+  name=name.replace(/\s+(?:PL|WO|PA|PC|SE|CO|VI|LI|EA|AC|NY|WV|WS)\s*\d+\s*%.*$/i,"").replace(/\s+\bEURO\b.*$/i,"").trim();
+  const marker=/(?:^|\s)(S\.?\s*\d+[A-Za-z]?|SERIE\s*\d+[A-Za-z]?|DIS\.\s*\d+[A-Za-z]?)(?=\s|$)/i;
+  const match=marker.exec(name);
+  let baseName=name, variant="";
+  if(match){
+    baseName=name.slice(0,match.index).trim();
+    variant=match[1].replace(/\s+/g," ").trim();
+    if(/^S\.?/i.test(variant)) variant=variant.replace(/^S\.?/i,"S.").replace(/^S\.\s*/,"S.");
+    else if(/^SERIE/i.test(variant)) variant=variant.replace(/^SERIE\s*/i,"SERIE ");
+    else variant=variant.replace(/^DIS\.\s*/i,"Dis.");
+  }
+  return {code:String(code||"").trim(),baseName,variant,sourceName:String(rawName||"").trim(),sourceDetails};
+}
+function parseArchivePdfLines(lines) {
+  const groups=[]; let current=null;
+  for(const raw of lines.map(x=>String(x||"").trim()).filter(Boolean)){
+    const start=raw.match(/^(\d{3,8})(?:\s*(?:[-|]\s*)?\s*(.*))$/);
+    const rest=start?String(start[2]||"").trim():"";
+    const looksLikeArticle=start && (!rest || /[A-Za-zÀ-ÿ]/.test(rest));
+    if(looksLikeArticle){
+      if(current)groups.push(current);
+      current={code:start[1],parts:rest?[rest]:[]};
+    } else if(current && !/^(?:pagina|page)\s+\d+/i.test(raw)) current.parts.push(raw);
+  }
+  if(current)groups.push(current);
+  const byCode=new Map();
+  groups.forEach(g=>{
+    const full=g.parts.join(" ").replace(/\s+/g," ").trim();
+    if(!full)return;
+    const desc=full.replace(/\s+(?:PL|WO|PA|PC|SE|CO|VI|LI|EA|AC|NY|WV|WS)\s*\d+\s*%.*$/i,"").replace(/\s+\bEURO\b.*$/i,"").trim();
+    if(!desc)return;
+    byCode.set(codeKey(g.code),archiveDescriptor(g.code,desc,full));
+  });
+  return [...byCode.values()].filter(x=>x.code&&x.baseName);
+}
+function parseArchiveExcelRows(data) {
+  let headerRow=-1,headers=[],codeCol=-1,nameCol=-1;
+  const codeAliases=["codice","codice articolo","codicearticolo","code","barcode","ean","ean13","articolo codice"];
+  const nameAliases=["articolo","nome articolo","nomearticolo","descrizione","descrizione articolo","nome","item","product","prodotto"];
+  for(let i=0;i<Math.min(data.length,30);i++){
+    const row=data[i]||[], c=findExcelHeader(row,codeAliases), n=findExcelHeader(row,nameAliases);
+    if(c>=0&&n>=0){headerRow=i;headers=row.map(v=>String(v==null?"":v).trim());codeCol=c;nameCol=n;break;}
+  }
+  if(headerRow<0)throw new Error("Non trovo le colonne CODICE e ARTICOLO nel file Excel.");
+  const out=[];
+  data.slice(headerRow+1).forEach(row=>{
+    if(!row||!row.some(v=>String(v==null?"":v).trim()))return;
+    const code=excelCell(row,codeCol),name=excelCell(row,nameCol);
+    if(!code||!name)return;
+    const extras=[];
+    row.forEach((v,i)=>{const value=String(v==null?"":v).trim();if(value&&i!==codeCol&&i!==nameCol)extras.push((headers[i]||("Colonna "+(i+1)))+": "+value);});
+    out.push(archiveDescriptor(code,name,extras.join(" · ")));
+  });
+  return out;
+}
+function renderArchiveImportPreview() {
+  const host=$("archiveImportRows");host.replaceChildren();
+  pendingArchiveImport.forEach((entry,index)=>{
+    const row=document.createElement("div");row.className="article";
+    const code=document.createElement("strong");code.textContent="Codice "+entry.code+" — "+entry.sourceName;
+    const baseLabel=document.createElement("label");baseLabel.textContent="Articolo base";
+    const base=document.createElement("input");base.type="text";base.value=entry.baseName;base.autocomplete="off";
+    base.addEventListener("input",()=>entry.baseName=base.value.trim());
+    const variantLabel=document.createElement("label");variantLabel.textContent="Serie / disegno (vuoto per articolo base)";
+    const variant=document.createElement("input");variant.type="text";variant.value=entry.variant;variant.autocomplete="off";
+    variant.addEventListener("input",()=>entry.variant=variant.value.trim());
+    row.append(code,baseLabel,base,variantLabel,variant);
+    if(entry.sourceDetails){const small=document.createElement("small");small.textContent="Altri dati: "+entry.sourceDetails;row.append(small);}
+    host.append(row);
+  });
+  $("archiveImportSummary").textContent=pendingArchiveImport.length+" codici riconosciuti. Verifica le associazioni prima di confermare.";
+  $("archiveImportPreview").classList.toggle("hidden",!pendingArchiveImport.length);
+}
+async function prepareArchiveImport() {
+  const file=$("archiveImportFile").files[0];
+  if(!file){message("archiveImportMessage","Seleziona prima un file PDF, Excel o CSV.");return;}
+  try{
+    message("archiveImportMessage","Lettura del file in corso…");
+    const ext=file.name.toLowerCase().split(".").pop();let rows=[];
+    if(ext==="pdf"){
+      const lines=await extractPdfText(file);rows=parseArchivePdfLines(lines);
+    }else if(ext==="xlsx"||ext==="xls"){
+      if(!window.XLSX)throw new Error("Lettore Excel non disponibile. Apri l'app online una volta.");
+      const wb=XLSX.read(await file.arrayBuffer(),{type:"array"});
+      for(const sheet of wb.SheetNames){try{const part=parseArchiveExcelRows(XLSX.utils.sheet_to_json(wb.Sheets[sheet],{header:1,defval:""}));if(part.length)rows.push(...part);}catch(e){}}
+    }else if(ext==="csv"){
+      const raw=parseCsv(await file.text());
+      rows=raw.map(a=>archiveDescriptor(a.code,a.name,Array.isArray(a.originalFields?.columns)?a.originalFields.columns.slice(2).join(" · "):""));
+    }else throw new Error("Formato non supportato.");
+    const unique=new Map();rows.forEach(r=>{if(r.code&&r.baseName)unique.set(codeKey(r.code),r);});
+    pendingArchiveImport=[...unique.values()];
+    if(!pendingArchiveImport.length)throw new Error("Nessun codice e nome articolo riconosciuto nel file.");
+    renderArchiveImportPreview();message("archiveImportMessage","File letto. Nessun dato è stato ancora salvato.");
+  }catch(e){pendingArchiveImport=[];$("archiveImportPreview").classList.add("hidden");message("archiveImportMessage","Errore importazione: "+e.message);}
+}
+async function confirmArchiveImport() {
+  if(!pendingArchiveImport.length)return;
+  if(pendingArchiveImport.some(x=>!x.code||!x.baseName)) {message("archiveImportMessage","Ogni riga deve avere codice e articolo base.");return;}
+  if(!confirm("Confermi l’importazione integrativa di "+pendingArchiveImport.length+" codici? I codici esistenti verranno aggiornati; gli altri dati dell’archivio resteranno invariati."))return;
+  let added=0,updated=0;const existing=await all("productArchive");
+  for(const entry of pendingArchiveImport){
+    const old=existing.find(x=>codeKey(x.code)===codeKey(entry.code));
+    const key=old?old.code:entry.code;
+    await put("productArchive",{...(old||{}),code:key,baseName:entry.baseName.trim(),variant:normalizeVariantLabel(entry.variant),sourceName:entry.sourceName||"",sourceDetails:entry.sourceDetails||"",updatedAt:new Date().toISOString(),importedFrom:"file"});
+    if(old)updated++;else added++;
+  }
+  pendingArchiveImport=[];$("archiveImportPreview").classList.add("hidden");$("archiveImportFile").value="";
+  message("archiveImportMessage","Importazione completata: "+added+" nuovi codici, "+updated+" codici aggiornati. Nessun prezzo è stato importato.");
+  await renderProductArchive();await renderResults();
+}
+function cancelArchiveImport(){pendingArchiveImport=[];$("archiveImportPreview").classList.add("hidden");message("archiveImportMessage","Importazione annullata. Nessun dato salvato.");}
 
 /* SCELTA ARTICOLI */
 function renderChoice() {
@@ -1495,6 +1613,9 @@ $("bluetoothScannerInput").addEventListener("keydown",async e=>{
   if(e.key==="Enter"){e.preventDefault();const code=$("bluetoothScannerInput").value.trim();$("bluetoothScannerInput").value="";if(code)await onBarcode(code);}
 });
 $("addProductArchiveEntry").onclick=addProductArchiveEntry;
+$("prepareArchiveImport").onclick=prepareArchiveImport;
+$("confirmArchiveImport").onclick=confirmArchiveImport;
+$("cancelArchiveImport").onclick=cancelArchiveImport;
 $("archiveUnknownCode").onclick=()=>{
   $("archiveCode").value=lastUnknownCode||"";
   $("productArchiveWorkspace").classList.remove("hidden");
