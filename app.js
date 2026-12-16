@@ -1,7 +1,7 @@
 "use strict";
 
 const DB_NAME = "gestione-listini-offline";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 let db, articles = [], currentItems = [], currentChoiceId = null;
 let scanner = null, lastScan = "", pdfPreviewRows = [], activeListino = null, idleTimer = null, lastUnknownCode = "", preparedPdfFile = null;
 let currentLanguage = "it";
@@ -22,6 +22,7 @@ function openDb() {
       if (!d.objectStoreNames.contains("meta")) d.createObjectStore("meta", { keyPath: "key" });
       if (!d.objectStoreNames.contains("productArchive")) d.createObjectStore("productArchive", { keyPath: "code" });
       if (!d.objectStoreNames.contains("priceLists")) d.createObjectStore("priceLists", { keyPath: "id" });
+      if (!d.objectStoreNames.contains("archiveImports")) d.createObjectStore("archiveImports", { keyPath: "id" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -253,9 +254,16 @@ async function archiveAsArticle(entry) {
     originalFields:(base && base.originalFields)||{}, archiveEntry:true, baseName:entry.baseName, variant };
 }
 function normalizeVariantLabel(value) {
-  const raw=String(value||"").trim(), m=raw.match(/^(?:S\.?\s*|SERIE\s*)(\d+[A-Za-z]?)$/i);
-  return m ? "SERIE "+m[1].toUpperCase() : raw;
+  const raw=String(value||"").replace(/\s+/g," ").trim();
+  let m=raw.match(/^SERIE\s*(\d+[A-Za-z]?)(.*)$/i);
+  if(m)return "SERIE "+m[1].toUpperCase()+(m[2]?" "+m[2].trim():"");
+  m=raw.match(/^S\.?\s*(\d+[A-Za-z]?)(.*)$/i);
+  if(m)return "S."+m[1].toUpperCase()+(m[2]?" "+m[2].trim():"");
+  m=raw.match(/^DIS\.\s*(\d+[A-Za-z]?)(.*)$/i);
+  if(m)return "Dis."+m[1].toUpperCase()+(m[2]?" "+m[2].trim():"");
+  return raw;
 }
+
 async function renderResults() {
   const query=norm($("search").value), host=$("results"); host.replaceChildren();
   const priceRows=await getPriceListRows();
@@ -304,13 +312,13 @@ async function renderProductArchive() {
 }
 async function addProductArchiveEntry() {
   const baseName=$("archiveBaseName").value.trim(), variant=normalizeVariantLabel($("archiveVariant").value), code=$("archiveCode").value.trim();
-  if(!baseName||!variant||!code){message("productArchiveMessage","Inserisci nome articolo, serie/disegno e codice.");return;}
+  if(!baseName||!code){message("productArchiveMessage","Inserisci almeno nome articolo e codice. La serie o il disegno sono facoltativi.");return;}
   const existing=await getValue("productArchive",code);
   if(existing&&!confirm("Questo codice è già presente. Vuoi sostituire la sua associazione?"))return;
   await put("productArchive",{code,baseName,variant,updatedAt:new Date().toISOString()});
   $("archiveBaseName").value="";$("archiveVariant").value="";$("archiveCode").value="";
   lastUnknownCode="";if($("archiveUnknownCode"))$("archiveUnknownCode").classList.add("hidden");
-  message("productArchiveMessage","Variante salvata nell’archivio permanente.");
+  message("productArchiveMessage","Articolo salvato nell’archivio permanente.");
   await renderProductArchive();await renderResults();
 }
 
@@ -320,15 +328,13 @@ function archiveDescriptor(code, rawName, sourceDetails="") {
   let name=String(rawName||"").replace(/\s+/g," ").trim();
   // Elimina dalla denominazione le caratteristiche tecniche successive alla composizione.
   name=name.replace(/\s+(?:PL|WO|PA|PC|SE|CO|VI|LI|EA|AC|NY|WV|WS)\s*\d+\s*%.*$/i,"").replace(/\s+\bEURO\b.*$/i,"").trim();
-  const marker=/(?:^|\s)(S\.?\s*\d+[A-Za-z]?|SERIE\s*\d+[A-Za-z]?|DIS\.\s*\d+[A-Za-z]?)(?=\s|$)/i;
+  // Conserva l'intera descrizione della variante, comprese sigle finali come KD, NB e GRS.
+  const marker=/(?:^|\s)(S\.?\s*\d+[A-Za-z]?|SERIE\s*\d+[A-Za-z]?|DIS\.\s*\d+[A-Za-z]?)(.*)$/i;
   const match=marker.exec(name);
   let baseName=name, variant="";
   if(match){
     baseName=name.slice(0,match.index).trim();
-    variant=match[1].replace(/\s+/g," ").trim();
-    if(/^S\.?/i.test(variant)) variant=variant.replace(/^S\.?/i,"S.").replace(/^S\.\s*/,"S.");
-    else if(/^SERIE/i.test(variant)) variant=variant.replace(/^SERIE\s*/i,"SERIE ");
-    else variant=variant.replace(/^DIS\.\s*/i,"Dis.");
+    variant=normalizeVariantLabel((match[1]+(match[2]||"")).trim());
   }
   return {code:String(code||"").trim(),baseName,variant,sourceName:String(rawName||"").trim(),sourceDetails};
 }
@@ -418,16 +424,81 @@ async function confirmArchiveImport() {
   if(!pendingArchiveImport.length)return;
   if(pendingArchiveImport.some(x=>!x.code||!x.baseName)) {message("archiveImportMessage","Ogni riga deve avere codice e articolo base.");return;}
   if(!confirm("Confermi l’importazione integrativa di "+pendingArchiveImport.length+" codici? I codici esistenti verranno aggiornati; gli altri dati dell’archivio resteranno invariati."))return;
-  let added=0,updated=0;const existing=await all("productArchive");
-  for(const entry of pendingArchiveImport){
-    const old=existing.find(x=>codeKey(x.code)===codeKey(entry.code));
-    const key=old?old.code:entry.code;
-    await put("productArchive",{...(old||{}),code:key,baseName:entry.baseName.trim(),variant:normalizeVariantLabel(entry.variant),sourceName:entry.sourceName||"",sourceDetails:entry.sourceDetails||"",updatedAt:new Date().toISOString(),importedFrom:"file"});
-    if(old)updated++;else added++;
+  try{
+    let added=0,updated=0;
+    const existing=await all("productArchive");
+    const changes=[],fileName=($("archiveImportFile").files[0]&&$("archiveImportFile").files[0].name)||"File importato";
+    const byCode=new Map(existing.map(x=>[codeKey(x.code),x])),seen=new Set();
+    for(const entry of pendingArchiveImport){
+      const normalized=codeKey(entry.code);
+      if(!normalized||seen.has(normalized))continue;
+      seen.add(normalized);
+      const old=byCode.get(normalized)||null,key=old?old.code:entry.code;
+      const after={...(old||{}),code:key,baseName:entry.baseName.trim(),variant:normalizeVariantLabel(entry.variant),sourceName:entry.sourceName||"",sourceDetails:entry.sourceDetails||"",updatedAt:new Date().toISOString(),importedFrom:"file"};
+      changes.push({code:key,before:old?JSON.parse(JSON.stringify(old)):null,after});
+      if(old)updated++;else added++;
+    }
+    const id="archive-import-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
+    const record={id,fileName,createdAt:new Date().toISOString(),added,updated,changes};
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(["productArchive","archiveImports"],"readwrite");
+      for(const change of changes)tx.objectStore("productArchive").put(change.after);
+      tx.objectStore("archiveImports").put(record);
+      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Importazione annullata"));
+    });
+    pendingArchiveImport=[];$("archiveImportPreview").classList.add("hidden");$("archiveImportFile").value="";
+    message("archiveImportMessage","Importazione completata: "+added+" nuovi codici, "+updated+" codici aggiornati. Puoi annullare l'ultima importazione dallo storico. Nessun prezzo è stato importato.");
+    await renderProductArchive();await renderArchiveImportHistory();await renderResults();
+  }catch(e){message("archiveImportMessage","Importazione non completata: "+e.message);}
+}
+async function renderArchiveImportHistory(){
+  const host=$("archiveImportHistory");if(!host)return;
+  const rows=(await all("archiveImports")).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+  host.replaceChildren();
+  if(!rows.length){host.textContent="Nessuna importazione registrata.";return;}
+  const latest=rows.find(x=>!x.undoneAt);
+  rows.forEach(record=>{
+    const row=document.createElement("div");row.className="article";
+    const title=document.createElement("strong");title.textContent=record.fileName||"File importato";
+    const detail=document.createElement("div");detail.className="price";
+    detail.textContent=new Date(record.createdAt).toLocaleString("it-IT")+" · "+record.added+" nuovi · "+record.updated+" aggiornati"+(record.undoneAt?" · ANNULLATA":"");
+    row.append(title,detail);
+    if(!record.undoneAt){
+      const button=document.createElement("button");button.className="danger";
+      button.textContent=record===latest?"Annulla ultima importazione":"Annulla prima le importazioni successive";
+      button.disabled=record!==latest;
+      if(record===latest)button.onclick=()=>undoArchiveImport(record.id);
+      row.append(button);
+    }
+    host.append(row);
+  });
+}
+function stableArchiveJson(value){
+  if(value===null||typeof value!=="object")return JSON.stringify(value);
+  if(Array.isArray(value))return "["+value.map(stableArchiveJson).join(",")+"]";
+  return "{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+stableArchiveJson(value[k])).join(",")+"}";
+}
+async function undoArchiveImport(id){
+  const records=(await all("archiveImports")).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+  const latest=records.find(x=>!x.undoneAt);
+  if(!latest||latest.id!==id){message("archiveImportMessage","Per sicurezza, annulla prima le importazioni più recenti.");return;}
+  const current=await all("productArchive"),byCode=new Map(current.map(x=>[codeKey(x.code),x]));
+  const conflicts=latest.changes.filter(change=>stableArchiveJson(byCode.get(codeKey(change.code))||null)!==stableArchiveJson(change.after));
+  if(conflicts.length){
+    alert("Non posso annullare questa importazione in sicurezza: "+conflicts.length+" codici sono stati modificati dopo l'importazione. Per non perdere modifiche successive, nessun dato è stato cancellato.");
+    return;
   }
-  pendingArchiveImport=[];$("archiveImportPreview").classList.add("hidden");$("archiveImportFile").value="";
-  message("archiveImportMessage","Importazione completata: "+added+" nuovi codici, "+updated+" codici aggiornati. Nessun prezzo è stato importato.");
-  await renderProductArchive();await renderResults();
+  if(!confirm("Annullare l'importazione di '"+latest.fileName+"'? Verranno rimossi i codici aggiunti da quel file e ripristinate le versioni precedenti dei codici aggiornati."))return;
+  try{
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(["productArchive","archiveImports"],"readwrite"),archiveStore=tx.objectStore("productArchive");
+      latest.changes.forEach(change=>{if(change.before)archiveStore.put(change.before);else archiveStore.delete(change.code);});
+      tx.objectStore("archiveImports").put({...latest,undoneAt:new Date().toISOString()});
+      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Annullamento non riuscito"));
+    });
+    message("archiveImportMessage","Importazione annullata. I dati precedenti sono stati ripristinati.");
+    await renderProductArchive();await renderArchiveImportHistory();await renderResults();
+  }catch(e){message("archiveImportMessage","Errore durante l'annullamento: "+e.message);}
 }
 function cancelArchiveImport(){pendingArchiveImport=[];$("archiveImportPreview").classList.add("hidden");message("archiveImportMessage","Importazione annullata. Nessun dato salvato.");}
 
@@ -639,14 +710,22 @@ async function prepareAudio() {
   } catch(e) { /* audio non supportato o bloccato */ }
 }
 function beep() {
-  try {
-    if(!audioContext || audioContext.state!=="running") return;
-    const osc=audioContext.createOscillator(), gain=audioContext.createGain();
-    osc.type="sine"; osc.frequency.value=880; gain.gain.setValueAtTime(0.0001,audioContext.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.18,audioContext.currentTime+0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001,audioContext.currentTime+0.19);
-    osc.connect(gain); gain.connect(audioContext.destination); osc.start(); osc.stop(audioContext.currentTime+0.2);
-  } catch(e) {}
+  const play=()=>{
+    try{
+      if(!audioContext||audioContext.state!=="running")return;
+      const osc=audioContext.createOscillator(),gain=audioContext.createGain();
+      osc.type="sine";osc.frequency.value=880;
+      gain.gain.setValueAtTime(0.0001,audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.18,audioContext.currentTime+0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001,audioContext.currentTime+0.19);
+      osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+0.2);
+    }catch(e){}
+  };
+  try{
+    if(!audioContext)return;
+    if(audioContext.state==="suspended")audioContext.resume().then(play).catch(()=>{});
+    else play();
+  }catch(e){}
 }
 function vibrateScan() { try { if(navigator.vibrate) navigator.vibrate(70); } catch(e) {} }
 async function requestScreenWakeLock() {
@@ -674,6 +753,8 @@ function scannerCameraError(error) {
 
 async function startScanner() {
   if(scanner){ await stopScanner(); return; }
+  // Sblocca l'audio direttamente dal tocco sul pulsante, prima dell'avvio asincrono della fotocamera su iOS.
+  const audioReady=prepareAudio();
   if(!window.isSecureContext){
     message("scanMessage","La fotocamera richiede HTTPS. Apri l'app dal suo indirizzo GitHub Pages.");
     return;
@@ -720,7 +801,7 @@ async function startScanner() {
     },()=>{});
     button.textContent="Chiudi scanner";
     button.disabled=false;
-    try{await prepareAudio();}catch(e){}
+    try{await audioReady;}catch(e){}
     try{await requestScreenWakeLock();}catch(e){}
     message("scanMessage","Scanner attivo: centra il codice a barre nella cornice, in orizzontale, e attendi la messa a fuoco. Il nome dell'articolo apparirà dopo la lettura.");
   }catch(e){
@@ -1168,6 +1249,7 @@ async function exportData() {
     articles: await all("articles"),
     priceLists: await all("priceLists"),
     productArchive: await all("productArchive"),
+    archiveImports: await all("archiveImports"),
     choices: await all("choices"),
     meta: await all("meta"),
     customers: await customersData()
@@ -1187,12 +1269,12 @@ async function restoreData() {
     const mode = $("restoreMode") ? $("restoreMode").value : "merge";
     if (mode === "full") {
       if (!confirm("RIPRISTINO COMPLETO: tutti i dati attuali di questa app verranno sostituiti con quelli del backup, inclusi listini, archivio, selezioni e impostazioni. Hai già esportato un backup attuale? Vuoi continuare?")) return;
-      const stores = ["articles", "choices", "meta", "productArchive", "priceLists"];
+      const stores = ["articles", "choices", "meta", "productArchive", "priceLists", "archiveImports"];
       await new Promise((resolve,reject)=>{
         const tx=db.transaction(stores,"readwrite");
         for (const name of stores) tx.objectStore(name).clear();
         const putRows=(name,rows)=>{ if(Array.isArray(rows)) for(const row of rows) tx.objectStore(name).put(row); };
-        putRows("articles",p.articles); putRows("choices",p.choices); putRows("productArchive",p.productArchive); putRows("priceLists",p.priceLists); putRows("meta",p.meta);
+        putRows("articles",p.articles); putRows("choices",p.choices); putRows("productArchive",p.productArchive); putRows("archiveImports",p.archiveImports); putRows("priceLists",p.priceLists); putRows("meta",p.meta);
         if (Array.isArray(p.selectionSequences)) for(const row of p.selectionSequences) if(row&&String(row.key||"").startsWith("selectionSequence-")) tx.objectStore("meta").put(row);
         if (Array.isArray(p.customers)) tx.objectStore("meta").put({key:"customers",value:p.customers});
         tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error || new Error("Ripristino annullato"));
@@ -1203,6 +1285,7 @@ async function restoreData() {
       await mergeByKey("articles",p.articles,"code");
       await mergeByKey("priceLists",p.priceLists,"id");
       await mergeByKey("productArchive",p.productArchive,"code");
+      await mergeByKey("archiveImports",p.archiveImports,"id");
       await mergeByKey("choices",p.choices,"id");
       if(Array.isArray(p.meta)) for(const row of p.meta) if(row&&row.key!=null && !(await getValue("meta",row.key))) await put("meta",row);
       if(Array.isArray(p.selectionSequences)) for(const row of p.selectionSequences) if(row&&String(row.key||"").startsWith("selectionSequence-") && !(await getValue("meta",row.key))) await put("meta",row);
@@ -1673,6 +1756,6 @@ document.addEventListener("visibilitychange",async()=>{if(document.visibilitySta
       else{$("authGate").classList.remove("hidden");$("passwordLogin").classList.remove("hidden");}
     }else{$("authGate").classList.remove("hidden");$("passwordSetup").classList.remove("hidden");}
     newChoice();
-    if("serviceWorker"in navigator){try{await navigator.serviceWorker.register("./sw.js?v=18");}catch(e){console.warn("Service worker non registrato",e);}}
+    if("serviceWorker"in navigator){try{await navigator.serviceWorker.register("./sw.js?v=15");}catch(e){console.warn("Service worker non registrato",e);}}
   }catch(e){alert("Errore inizializzazione archivio: "+e.message);}
 })();

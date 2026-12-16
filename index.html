@@ -229,11 +229,14 @@ input,select,textarea{min-height:50px;font-size:1rem}
       <button id="confirmArchiveImport" class="success">Conferma importazione nell’archivio</button>
       <button id="cancelArchiveImport" class="secondary">Annulla importazione</button>
     </div>
+    <h3>Storico importazioni</h3>
+    <p class="muted">Puoi annullare l'ultima importazione. Per sicurezza, le importazioni precedenti si annullano in ordine inverso; se un codice è stato modificato dopo l'importazione, l'app evita il ripristino automatico per non perdere modifiche successive.</p>
+    <div id="archiveImportHistory"></div>
     <h3>Inserimento manuale</h3>
     <label for="archiveBaseName">Articolo principale (come nel listino)</label>
     <input id="archiveBaseName" type="text" placeholder="Es. SPRINT">
-    <label for="archiveVariant">Serie o disegno</label>
-    <input id="archiveVariant" type="text" placeholder="Es. S.1 oppure SERIE 1">
+    <label for="archiveVariant">Serie o disegno (facoltativo)</label>
+    <input id="archiveVariant" type="text" placeholder="Es. S.1, SERIE 1 o Dis.2">
     <label for="archiveCode">Codice a barre / codice articolo</label>
     <input id="archiveCode" type="text" placeholder="Codice della variante">
     <button id="addProductArchiveEntry" class="success">Salva articolo nell’archivio</button>

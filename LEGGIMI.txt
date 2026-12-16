@@ -1,11 +1,19 @@
-REV14 - Gestione Listini iPhone
+REV15 - Gestione Listini iPhone
 
 Modifiche incluse:
-- Archivio articoli permanente: importazione integrativa da PDF, Excel e CSV.
-- Il programma riconosce codici, articoli base e varianti/disegni indicati da S., SERIE o Dis.
-- Prima del salvataggio mostra le associazioni e permette di correggere articolo base e serie/disegno.
-- L’importazione aggiunge i nuovi codici e aggiorna quelli già presenti, senza cancellare gli altri record.
-- Nell’archivio non vengono importati prezzi. Le varianti continuano a recuperare il prezzo dell’articolo base dal listino corrente; se il prezzo non è presente, resta PREZZO ASSENTE.
-- Inserimento manuale e funzioni già presenti mantenuti.
+- Corretto il riconoscimento di SERIE: non viene più trasformato in S.ERIE.
+- Le denominazioni delle varianti conservano anche le sigle successive al numero, ad esempio PATMOS S.200 KD.
+- L'inserimento manuale nell'archivio permanente accetta articoli senza serie o disegno: sono sufficienti nome articolo e codice.
+- Aggiunto lo storico delle importazioni dell'archivio, con nome file, data, numero di codici nuovi e aggiornati.
+- È possibile annullare le importazioni in ordine inverso. L'annullamento ripristina i record precedenti e rimuove quelli aggiunti; se un record è stato modificato dopo l'importazione, l'app blocca l'annullamento per evitare di perdere modifiche successive.
+- Lo storico delle importazioni è incluso nel backup JSON.
+- Audio fotocamera: il contesto audio viene inizializzato dal tocco sul pulsante di apertura scanner, prima dell'avvio asincrono della fotocamera; il segnale prova anche a riprendere l'audio se Safari lo sospende.
+- Scanner Bluetooth, logica PDF, condivisione e gestione foto PDF lasciati invariati.
+- Database IndexedDB aggiornato alla versione 4; cache Service Worker aggiornata alla REV15.
 
-La revisione richiede collaudo reale su iPhone. In particolare verificare l’importazione del PDF di prova e controllare le associazioni prima di confermare.
+Verifiche tecniche eseguite:
+- Sintassi JavaScript verificata con Node.js.
+- Test di parsing: PATMOS S. 200 KD -> articolo base PATMOS, variante S.200 KD; BASIS SERIE 1 -> BASIS / SERIE 1; JUNGLE Dis.4 -> JUNGLE / Dis.4; BIVACCO/2 resta articolo autonomo.
+- Integrità ZIP verificata.
+
+Non è stato possibile eseguire un collaudo reale su iPhone. Verificare su dispositivo l'audio della fotocamera e l'annullamento di una importazione di prova prima di usare la funzione con archivi importanti.
