@@ -145,11 +145,11 @@ input,select,textarea{min-height:50px;font-size:1rem}
 </style>
 
 <style>
-.work-step-indicator{display:flex;gap:6px;margin:0 0 14px;align-items:center;justify-content:space-between;font-weight:700;color:#245b46}
-.work-step-indicator span{flex:1;text-align:center;padding:9px 4px;border-radius:10px;background:#e8edf0;font-size:13px}
-.work-step-indicator span.active{background:#176b45;color:#fff}
-.work-step-controls{display:flex;gap:10px;margin-top:18px}
-.work-step-controls button{flex:1;min-height:46px}
+.work-step-indicator,.more-step-indicator{display:flex;gap:6px;margin:0 0 14px;align-items:stretch;justify-content:space-between;font-weight:700}
+.work-step-indicator button,.more-step-indicator button{flex:1;min-width:0;margin:0;padding:10px 4px;border:1px solid #cbd5e1;border-radius:10px;background:#e8edf0;color:#334155;font-size:clamp(11px,2.7vw,14px);line-height:1.2}
+.work-step-indicator button.active{background:#176b45;color:#fff;border-color:#176b45}
+.more-step-indicator button.active{background:#174f86;color:#fff;border-color:#174f86}
+.work-step-controls{display:none!important}
 .work-step-hidden{display:none!important}
 </style>
 </head>
@@ -309,45 +309,50 @@ input,select,textarea{min-height:50px;font-size:1rem}
   const tabs=[...document.querySelectorAll('.nav-tab')];
   const panels=[...document.querySelectorAll('.panel[data-screen]')];
   const workSteps=[['customerPanel'],['searchPanel'],['itemsPanel','documentPanel']];
-  let currentWorkStep=0;
+  const moreSteps=[['productArchivePanel'],['listinoPanel'],['backupPanel','settingsPanel']];
+  let currentWorkStep=0, currentMoreStep=0;
   const workRoot=document.getElementById('customerPanel');
-  const indicator=document.createElement('div');
-  indicator.className='work-step-indicator';
-  indicator.innerHTML='<span>1 · CLIENTE</span><span>2 · ARTICOLI</span><span>3 · CONCLUSIONE</span>';
-  workRoot.parentNode.insertBefore(indicator,workRoot);
+  const workIndicator=document.createElement('div');
+  workIndicator.className='work-step-indicator';
+  workIndicator.innerHTML='<button type="button">1 · CLIENTE</button><button type="button">2 · ARTICOLI</button><button type="button">3 · CONCLUSIONE</button>';
+  workRoot.parentNode.insertBefore(workIndicator,workRoot);
+  const moreRoot=document.getElementById('productArchivePanel');
+  const moreIndicator=document.createElement('div');
+  moreIndicator.className='more-step-indicator';
+  moreIndicator.innerHTML='<button type="button">ARCHIVI</button><button type="button">LISTINI</button><button type="button">STRUMENTI</button>';
+  moreRoot.parentNode.insertBefore(moreIndicator,moreRoot);
   function showWorkStep(step,scroll=true){
     currentWorkStep=Math.max(0,Math.min(2,step));
     const visible=new Set(workSteps[currentWorkStep]);
     workSteps.flat().forEach(id=>{const el=document.getElementById(id);if(el)el.classList.toggle('work-step-hidden',!visible.has(id));});
-    [...indicator.children].forEach((el,i)=>el.classList.toggle('active',i===currentWorkStep));
-    document.querySelectorAll('.work-step-controls').forEach(el=>el.remove());
-    const targets=workSteps[currentWorkStep].map(id=>document.getElementById(id)).filter(Boolean);
-    targets.forEach((panel,index)=>{
-      if(index!==targets.length-1)return;
-      const controls=document.createElement('div');controls.className='work-step-controls';
-      if(currentWorkStep>0){const back=document.createElement('button');back.type='button';back.className='secondary';back.textContent='← INDIETRO';back.addEventListener('click',()=>showWorkStep(currentWorkStep-1));controls.appendChild(back);}
-      if(currentWorkStep<2){const next=document.createElement('button');next.type='button';next.className='success';next.textContent='AVANTI →';next.addEventListener('click',()=>{
-        if(currentWorkStep===0){const customer=document.getElementById('customer');if(!customer.value.trim()){customer.focus();const msg=document.getElementById('customerMessage');if(msg)msg.textContent='Seleziona o inserisci prima il cliente.';return;}}
-        showWorkStep(currentWorkStep+1);
-      });controls.appendChild(next);}
-      panel.appendChild(controls);
-    });
+    [...workIndicator.children].forEach((el,i)=>{el.classList.toggle('active',i===currentWorkStep);el.setAttribute('aria-pressed',i===currentWorkStep?'true':'false');});
+    if(scroll)window.scrollTo({top:0,behavior:'smooth'});
+  }
+  function showMoreStep(step,scroll=true){
+    currentMoreStep=Math.max(0,Math.min(2,step));
+    const visible=new Set(moreSteps[currentMoreStep]);
+    moreSteps.flat().forEach(id=>{const el=document.getElementById(id);if(el)el.classList.toggle('work-step-hidden',!visible.has(id));});
+    [...moreIndicator.children].forEach((el,i)=>{el.classList.toggle('active',i===currentMoreStep);el.setAttribute('aria-pressed',i===currentMoreStep?'true':'false');});
     if(scroll)window.scrollTo({top:0,behavior:'smooth'});
   }
   function showScreen(name,scroll=true){
     panels.forEach(panel=>panel.classList.toggle('screen-hidden',panel.dataset.screen!==name));
     tabs.forEach(tab=>{const active=tab.dataset.tab===name;tab.classList.toggle('active',active);tab.setAttribute('aria-current',active?'page':'false');});
-    indicator.style.display=name==='work'?'flex':'none';
+    workIndicator.style.display=name==='work'?'flex':'none';
+    moreIndicator.style.display=name==='more'?'flex':'none';
     if(name==='work')showWorkStep(currentWorkStep,false);
-    if(scroll) window.scrollTo({top:0,behavior:'smooth'});
+    if(name==='more')showMoreStep(currentMoreStep,false);
+    if(scroll)window.scrollTo({top:0,behavior:'smooth'});
   }
+  [...workIndicator.children].forEach((button,i)=>button.addEventListener('click',()=>showWorkStep(i)));
+  [...moreIndicator.children].forEach((button,i)=>button.addEventListener('click',()=>showMoreStep(i)));
   tabs.forEach(tab=>tab.addEventListener('click',()=>showScreen(tab.dataset.tab)));
   document.addEventListener('click',event=>{
     const button=event.target.closest('#savedChoices button');
     if(button && button.classList.contains('open-saved-choice')) setTimeout(()=>{showWorkStep(1,false);showScreen('work');},80);
   });
-  showWorkStep(0,false);
-  showScreen('work',false);
+  document.addEventListener('new-selection-started',()=>{showWorkStep(0,false);showScreen('work',false);});
+  showWorkStep(0,false);showMoreStep(0,false);showScreen('work',false);
 })();
 </script>
 

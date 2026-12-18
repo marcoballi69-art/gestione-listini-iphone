@@ -585,6 +585,7 @@ function newChoice() {
   renderChoice();
   renderRecentScans();
   refreshDepartments();
+  document.dispatchEvent(new CustomEvent("new-selection-started"));
   window.scrollTo({top:0,behavior:"smooth"});
 }
 
@@ -1414,6 +1415,12 @@ const EN = {
   "Tempi, validità offerta, pagamento, consegna...":"Timing, offer validity, payment, delivery...",
   "Salva scelta":"Save selection",
   "Nuova scelta":"New selection",
+  "1 · CLIENTE":"1 · CUSTOMER",
+  "2 · ARTICOLI":"2 · ITEMS",
+  "3 · CONCLUSIONE":"3 · SUMMARY",
+  "ARCHIVI":"ARCHIVES",
+  "LISTINI":"PRICE LISTS",
+  "STRUMENTI":"TOOLS",
   "Genera PDF / Stampa":"Create PDF / Print",
   "Prepara email":"Prepare email",
   "Archivio selezioni salvate":"Saved selections",
